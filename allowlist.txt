@@ -1,0 +1,29 @@
+# Hostname allowlist for egress-proxy.
+# One regex per line. Comment lines start with #.
+# Add/remove lines to control what pi can reach. Restart the proxy after edits:
+#   docker compose restart egress-proxy
+
+# --- LLM providers ---
+^api\.anthropic\.com$
+^api\.openai\.com$
+^generativelanguage\.googleapis\.com$
+^api\.x\.ai$
+^api\.groq\.com$
+^api\.cerebras\.ai$
+^api\.mistral\.ai$
+^openrouter\.ai$
+\.openai\.azure\.com$
+^bedrock-runtime\..*\.amazonaws\.com$
+
+# --- Package registries (so `pi install` and npm work inside the container) ---
+^registry\.npmjs\.org$
+^registry\.yarnpkg\.com$
+
+# --- Git hosts (for `pi install git:...`) ---
+^github\.com$
+^api\.github\.com$
+^codeload\.github\.com$
+^objects\.githubusercontent\.com$
+^raw\.githubusercontent\.com$
+
+# --- Add your own below as needed, e.g. private package registry, internal Git ---

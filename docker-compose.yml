@@ -1,0 +1,115 @@
+# docker-compose.yml — sandbox for @mariozechner/pi-coding-agent (a.k.a. "pi")
+#
+# Usage:
+#   1. Copy .env.example to .env and fill in API keys for the providers you use.
+#   2. (Optional) Edit proxy/allowlist.txt to control which hosts pi can reach.
+#   3. Build & run interactively:
+#        docker compose run --rm pi
+#      Then just type prompts. Use /login for OAuth, /model to switch models.
+#
+# Notes:
+#   - pi is a TUI, so we run it via `docker compose run` (TTY) rather than `up -d`.
+#   - The `pi` service has NO direct internet access. All outbound HTTP(S) is
+#     forced through the `egress-proxy` service, which only allows hosts listed
+#     in proxy/allowlist.txt.
+#   - Your code is mounted at /workspace. pi will save sessions to a named
+#     volume so they survive container restarts.
+
+services:
+  # ---- The coding agent itself ----------------------------------------------
+  pi:
+    build:
+      context: .
+    working_dir: /workspace
+    # Keep stdin open + allocate a TTY so the terminal UI renders correctly.
+    stdin_open: true
+    tty: true
+    environment:
+      # --- LLM provider keys (populate the ones you use in .env) ---
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
+      GEMINI_API_KEY: "${GOOGLE_API_KEY:-}"
+      XAI_API_KEY: "${XAI_API_KEY:-}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      CEREBRAS_API_KEY: "${CEREBRAS_API_KEY:-}"
+      MISTRAL_API_KEY: "${MISTRAL_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      AZURE_OPENAI_API_KEY: "${AZURE_OPENAI_API_KEY:-}"
+      AZURE_OPENAI_ENDPOINT: "${AZURE_OPENAI_ENDPOINT:-}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      AWS_REGION: "${AWS_REGION:-}"
+
+      # --- Force all HTTP(S) through the egress proxy ---
+      HTTP_PROXY: "http://egress-proxy:3128"
+      HTTPS_PROXY: "http://egress-proxy:3128"
+      http_proxy: "http://egress-proxy:3128"
+      https_proxy: "http://egress-proxy:3128"
+      # Don't proxy traffic between compose services on the internal network.
+      NO_PROXY: "localhost,127.0.0.1,egress-proxy"
+      no_proxy: "localhost,127.0.0.1,egress-proxy"
+
+      # --- Misc ---
+      TERM: "${TERM:-xterm-256color}"
+      # pi stores config under $HOME/.pi, so make HOME point at a writable dir.
+      HOME: "/home/agent"
+    volumes:
+      # Your code. Mounted from the directory you run `docker compose` in.
+      - ./:/workspace
+      # Persist pi's config, sessions, installed packages between runs.
+      # Bind mount so the directory is owned by the host user (not root).
+      - ./.pi-home:/home/agent
+    networks:
+      # NOTE: only the egress-proxy network. No `default` / no internet.
+      - egress-only
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
+    # Install pi on first start (cached in pi-home volume), then exec it.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        echo "yoyo"
+        mkdir -p "$$HOME/.npm-global"
+        export NPM_CONFIG_PREFIX="$$HOME/.npm-global"
+        export PATH="$$HOME/.npm-global/bin:$$PATH"
+        if ! command -v pi >/dev/null 2>&1; then
+          npm install -g --ignore-scripts @earendil-works/pi-coding-agent@0.80.10
+          pi update --models
+        fi
+        exec pi "$$@"
+
+  # ---- Outbound HTTP(S) allowlist proxy -------------------------------------
+  # Tinyproxy filters which hosts the agent can reach. Edit proxy/allowlist.txt
+  # to add/remove destinations. This is the *only* service with internet.
+  egress-proxy:
+    image: vimagick/tinyproxy:latest
+    restart: unless-stopped
+    volumes:
+      - ./proxy/tinyproxy.conf:/etc/tinyproxy/tinyproxy.conf:ro
+      - ./proxy/allowlist.txt:/etc/tinyproxy/filter:ro
+    networks:
+      - egress-only # reachable by the pi container
+      - internet # has actual outbound access
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "sh",
+          "-c",
+          "nc $(hostname -i | awk '{print $1}') 3128 -w1 </dev/null",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  # Internal-only network shared by pi <-> proxy. No outbound.
+  egress-only:
+    driver: bridge
+    internal: true
+  # Proxy-only network with real internet access.
+  internet:
+    driver: bridge
