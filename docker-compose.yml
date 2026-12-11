@@ -45,6 +45,9 @@ services:
       TERM: "${TERM:-xterm-256color}"
       # pi stores config under $HOME/.pi, so make HOME point at a writable dir.
       HOME: "/home/agent"
+      # Run as host user so files written to bind mounts aren't owned by root.
+      PUID: "${UID:-1000}"
+      PGID: "${GID:-1000}"
     volumes:
       # Your code. Mounted from the directory you run `docker compose` in.
       - ./:/workspace
@@ -52,8 +55,9 @@ services:
       # Bind mount so the directory is owned by the host user (not root).
       - ./.pi-home:/home/agent
     # Install pi on first start (cached in pi-home volume), then exec it.
-    entrypoint: ["/bin/sh", "-c"]
     command:
+      - /bin/sh
+      - -c
       - |
         set -e
         echo "yoyo"
@@ -65,3 +69,4 @@ services:
           pi update --models
         fi
         exec pi "$$@"
+      - pi
