@@ -50,7 +50,7 @@ services:
       PGID: "${GID:-1000}"
     volumes:
       # Your code. Mounted from the directory you run `docker compose` in.
-      - ./:/workspace
+      - ${WORKSPACE_DIR:-.}:/workspace
       # Persist pi's config, sessions, installed packages between runs.
       # Bind mount so the directory is owned by the host user (not root).
       - ./.pi-home:/home/agent

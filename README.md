@@ -14,8 +14,8 @@ Sandboxed runner for [`@mariozechner/pi-coding-agent`](https://github.com/badlog
 cp .env.example .env
 # edit .env — fill in the API keys you actually use
 # (on Linux, also set UID/GID to match `id -u` / `id -g` so file ownership is correct)
-
-docker compose run --rm pi
+# cd into the directory you want the harness to work with
+ WORKSPACE_DIR="$PWD" docker compose -f path/to/pi-harness/docker-compose.yml run --rm pi
 ```
 
 That drops you into pi's TUI inside `/workspace`. Type your prompt, or use:
